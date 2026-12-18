@@ -13,101 +13,130 @@ import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
-    private lateinit var phoneInput: EditText
-    private lateinit var status: TextView
-    private var pendingCommand: String? = null
-    private val requestSmsPermission = 501
+private lateinit var phoneInput: EditText
+private lateinit var statusView: TextView
+private var pendingCommand: String? = null
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+companion object {
+    private const val SMS_PERMISSION_REQUEST = 501
+}
 
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(32, 40, 32, 24)
-            gravity = Gravity.TOP
+override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+
+    val layout = LinearLayout(this)
+    layout.orientation = LinearLayout.VERTICAL
+    layout.setPadding(32, 40, 32, 24)
+    layout.gravity = Gravity.TOP
+
+    val heading = TextView(this)
+    heading.text = "VoltDrive Bridge"
+    heading.textSize = 26f
+    layout.addView(heading)
+
+    val subtitle = TextView(this)
+    subtitle.text = "SMS-шлюз • диагностические команды"
+    subtitle.textSize = 15f
+    layout.addView(subtitle)
+
+    phoneInput = EditText(this)
+    phoneInput.hint = "Номер SIM трекера, например +7..."
+    phoneInput.inputType = android.text.InputType.TYPE_CLASS_PHONE
+    layout.addView(phoneInput)
+
+    val commands = listOf("STATUS#", "WHERE#", "PARAM#")
+
+    for (command in commands) {
+        val button = Button(this)
+        button.text = "Отправить $command"
+        button.setOnClickListener {
+            sendCommand(command)
         }
-
-        val heading = TextView(this).apply {
-            text = "VoltDrive Bridge"
-            textSize = 26f
-        }
-        layout.addView(heading)
-
-        val hint = TextView(this).apply {
-            text = "SMS-шлюз • диагностические команды"
-            textSize = 15f
-            setPadding(0, 8, 0, 24)
-        }
-        layout.addView(hint)
-
-        phoneInput = EditText(this).apply {
-            hint = "Номер SIM трекера, например +7..."
-            inputType = android.text.InputType.TYPE_CLASS_PHONE
-        }
-        layout.addView(phoneInput)
-
-        listOf("STATUS#", "WHERE#", "PARAM#").forEach { command ->
-            val button = Button(this).apply {
-                text = "Отправить $command"
-                setOnClickListener { sendCommand(command) }
-            }
-            layout.addView(button)
-        }
-
-        status = TextView(this).apply {
-            text = "Готово к отправке"
-            textSize = 14f
-            setPadding(0, 20, 0, 0)
-        }
-        layout.addView(status)
-
-        val note = TextView(this).apply {
-            text = "Отправка доступна только для диагностических запросов. Статус означает принятие запроса Android, а не подтверждение доставки SMS."
-            textSize = 12f
-            setPadding(0, 20, 0, 0)
-        }
-        layout.addView(note)
-
-        setContentView(layout)
+        layout.addView(button)
     }
 
-    private fun sendCommand(command: String) {
-        val number = phoneInput.text.toString().trim()
-        if (number.isEmpty()) {
-            phoneInput.error = "Укажи номер SIM трекера"
-            return
-        }
-        pendingCommand = command
-        if (checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.SEND_SMS), requestSmsPermission)
-        } else {
-            performSend(command, number)
-        }
+    statusView = TextView(this)
+    statusView.text = "Готово к отправке"
+    statusView.textSize = 14f
+    layout.addView(statusView)
+
+    val note = TextView(this)
+    note.text = "Статус означает принятие запроса Android, а не подтверждение доставки SMS."
+    note.textSize = 12f
+    layout.addView(note)
+
+    setContentView(layout)
+}
+
+private fun sendCommand(command: String) {
+    val number = phoneInput.text.toString().trim()
+
+    if (number.isEmpty()) {
+        phoneInput.error = "Укажи номер SIM трекера"
+        return
     }
 
-    private fun performSend(command: String, number: String) {
-        try {
-            @Suppress("DEPRECATION")
-            val manager = SmsManager.getDefault()
-            manager.sendTextMessage(number, null, command, null, null)
-            status.text = "Android принял запрос на отправку: $command"
-            Toast.makeText(this, "Запрос передан Android", Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            status.text = "Ошибка отправки: ${e.message ?: "неизвестная ошибка"}"
-        }
-    }
+    pendingCommand = command
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    if (checkSelfPermission(Manifest.permission.SEND_SMS)
+        != PackageManager.PERMISSION_GRANTED
     ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == requestSmsPermission) {
-            val command = pendingCommand
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED && command != null) {
-                performSend(command, phoneInput.text.toString().trim())
-            } else {
-                status.text = "Разрешение на отправку SMS не предоставлено"
-            }
+        requestPermissions(
+            arrayOf(Manifest.permission.SEND_SMS),
+            SMS_PERMISSION_REQUEST
+        )
+    } else {
+        performSend(command, number)
+    }
+}
+
+private fun performSend(command: String, number: String) {
+    try {
+        @Suppress("DEPRECATION")
+        val smsManager = SmsManager.getDefault()
+
+        smsManager.sendTextMessage(
+            number,
+            null,
+            command,
+            null,
+            null
+        )
+
+        statusView.text = "Android принял запрос: $command"
+        Toast.makeText(
+            this,
+            "Запрос передан Android",
+            Toast.LENGTH_SHORT
+        ).show()
+
+    } catch (e: Exception) {
+        statusView.text = "Ошибка: ${e.message}"
+    }
+}
+
+override fun onRequestPermissionsResult(
+    requestCode: Int,
+    permissions: Array<out String>,
+    grantResults: IntArray
+) {
+    super.onRequestPermissionsResult(
+        requestCode,
+        permissions,
+        grantResults
+    )
+
+    if (requestCode == SMS_PERMISSION_REQUEST) {
+        val command = pendingCommand
+
+        if (
+            grantResults.isNotEmpty() &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED &&
+            command != null
+        ) {
+            performSend(command, phoneInput.text.toString().trim())
+        } else {
+            statusView.text = "Разрешение на SMS не предоставлено"
         }
     }
 }

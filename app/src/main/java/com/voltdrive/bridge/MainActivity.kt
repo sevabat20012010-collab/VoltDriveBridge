@@ -13,7 +13,7 @@ import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
-private lateinit var phoneInput: EditText
+    private lateinit var phoneInput: EditText
 private lateinit var statusView: TextView
 private var pendingCommand: String? = null
 
@@ -35,23 +35,31 @@ override fun onCreate(savedInstanceState: Bundle?) {
     layout.addView(heading)
 
     val subtitle = TextView(this)
-    subtitle.text = "SMS-шлюз • диагностические команды"
+    subtitle.text = "SMS-шлюз • диагностика"
     subtitle.textSize = 15f
     layout.addView(subtitle)
 
     phoneInput = EditText(this)
-    phoneInput.hint = "Номер SIM трекера, например +7..."
-    phoneInput.inputType = android.text.InputType.TYPE_CLASS_PHONE
+    phoneInput.hint = "Номер SIM трекера"
+    phoneInput.inputType =
+        android.text.InputType.TYPE_CLASS_PHONE
     layout.addView(phoneInput)
 
-    val commands = listOf("STATUS#", "WHERE#", "PARAM#")
+    val commands = listOf(
+        "STATUS#",
+        "WHERE#",
+        "PARAM#",
+        "RESET#"
+    )
 
     for (command in commands) {
         val button = Button(this)
-        button.text = "Отправить $command"
+        button.text = command
+
         button.setOnClickListener {
             sendCommand(command)
         }
+
         layout.addView(button)
     }
 
@@ -61,7 +69,8 @@ override fun onCreate(savedInstanceState: Bundle?) {
     layout.addView(statusView)
 
     val note = TextView(this)
-    note.text = "Статус означает принятие запроса Android, а не подтверждение доставки SMS."
+    note.text =
+        "Ответы трекера появятся после настройки приёма SMS."
     note.textSize = 12f
     layout.addView(note)
 
@@ -76,10 +85,34 @@ private fun sendCommand(command: String) {
         return
     }
 
+    if (command == "RESET#") {
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Перезагрузка трекера")
+            .setMessage(
+                "Команда перезагрузит трекер. " +
+                "На время перезапуска связь может пропасть. Продолжить?"
+            )
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Продолжить") { _, _ ->
+                requestSmsAccess(command, number)
+            }
+            .create()
+
+        dialog.show()
+    } else {
+        requestSmsAccess(command, number)
+    }
+}
+
+private fun requestSmsAccess(
+    command: String,
+    number: String
+) {
     pendingCommand = command
 
-    if (checkSelfPermission(Manifest.permission.SEND_SMS)
-        != PackageManager.PERMISSION_GRANTED
+    if (
+        checkSelfPermission(Manifest.permission.SEND_SMS) !=
+        PackageManager.PERMISSION_GRANTED
     ) {
         requestPermissions(
             arrayOf(Manifest.permission.SEND_SMS),
@@ -90,7 +123,10 @@ private fun sendCommand(command: String) {
     }
 }
 
-private fun performSend(command: String, number: String) {
+private fun performSend(
+    command: String,
+    number: String
+) {
     try {
         @Suppress("DEPRECATION")
         val smsManager = SmsManager.getDefault()
@@ -103,7 +139,9 @@ private fun performSend(command: String, number: String) {
             null
         )
 
-        statusView.text = "Android принял запрос: $command"
+        statusView.text =
+            "Запрос передан Android: $command"
+
         Toast.makeText(
             this,
             "Запрос передан Android",
@@ -131,13 +169,18 @@ override fun onRequestPermissionsResult(
 
         if (
             grantResults.isNotEmpty() &&
-            grantResults[0] == PackageManager.PERMISSION_GRANTED &&
+                grantResults[0] ==
+            PackageManager.PERMISSION_GRANTED &&
             command != null
         ) {
-            performSend(command, phoneInput.text.toString().trim())
+            performSend(
+                command,
+                phoneInput.text.toString().trim()
+            )
         } else {
-            statusView.text = "Разрешение на SMS не предоставлено"
+            statusView.text =
+                "Разрешение на SMS не предоставлено"
         }
     }
 }
-}
+
